@@ -93,15 +93,25 @@ Scripts and scheduled agents can call the backend with an API token. Turn it on 
 
 ## Keep Filters In The Address Bar
 
-A page that has filters, tabs or a selected row can store them in the viewer's address bar, so a copied link reopens the same view. The Peek bridge provides `peek.params` (a read-only `URLSearchParams` of the page's current state) and `peek.setParams`:
+A page that has filters, tabs or a selected row can store them in the viewer's address bar, so a copied link reopens the same view. Peek passes the viewer URL's query string to the iframe as its hash. Early inline scripts can read `location.hash` directly. For `peek.params`, wait for `DOMContentLoaded` in an inline script because Peek injects the bridge near the end of the document.
 
 ```js
-const region = peek.params.get("region");
+document.addEventListener("DOMContentLoaded", () => {
+  const region = peek.params.get("region");
+  // Use region to initialize the report.
+});
+```
+
+When a filter changes, use `peek.setParams` to update the bridge state and the viewer URL:
+
+```js
 peek.setParams({ region: "eu", q: null }); // merges; null, undefined or "" removes a key
 peek.setParams("region=eu&q=sales");       // a string replaces all params
 ```
 
-Peek mirrors the params into the query string of `/p/<slug>` and hands them back to the page on load, so `peek.params` is ready before the page's own scripts run. Assigning `location.hash` inside the page works too. The query string is limited to 2048 characters; `setParams` returns `false` and changes nothing when it is longer.
+Assigning `location.hash` inside the page works too. The query string is limited to 2048 characters. `setParams` returns `false` and leaves the URL unchanged when the limit is exceeded.
+
+To verify a share, select a filter and copy the viewer URL. Open it in a fresh browser profile with the recipient's expected access, then check the selected control and the rendered result. Keep the same query string on a versioned link (`/p/<slug>/v/<n>?region=eu`) if reviewers must see that version after a newer one is uploaded. For an authorized deployment you can reach remotely, a [browser with a separate profile](https://cloudbrowser.tv/browser-in-browser#browser-profiles) is one way to keep the test session separate from the uploader's.
 
 ## Install A Page As An App
 
