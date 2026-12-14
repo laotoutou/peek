@@ -1,0 +1,49 @@
+name: Peek docs PR 81 Go security patch verification
+
+on:
+  push:
+    branches: [ci/peek-docs-patched-go]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GOFLAGS: -mod=readonly
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: cac85c3a7970b9c1e9d952dcdcfa6d6b49d8b7a2
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: "1.26.12"
+          cache: true
+      - name: Format
+        run: |
+          unformatted=$(gofmt -l $(git ls-files '*.go'))
+          test -z "$unformatted" || (printf '%s\n' "$unformatted" && exit 1)
+      - name: Vet
+        run: go vet ./...
+      - name: Build
+        run: go build ./...
+      - name: Test (with race detector)
+        run: go test -race -count=1 ./...
+      - name: Coverage (gate >= 95.0% total, >= 93.0% per core package)
+        run: sh scripts/coverage-gate.sh coverage.out
+      - name: Vulnerability scan
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
+          govulncheck ./...
+      - name: Staticcheck
+        uses: dominikh/staticcheck-action@9716614d4101e79b4340dd97b10e54d68234e431 # v1.4.1
+        with:
+          version: "2026.2.1"
+          install-go: false
